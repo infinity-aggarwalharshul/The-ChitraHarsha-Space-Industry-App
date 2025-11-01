@@ -1,0 +1,1866 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>
+      The ChitraHarsha Antariksh - Pioneering India's Future in Space
+    </title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Inter font -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+      // Import Firebase modules
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+      import {
+        getAuth,
+        signInAnonymously,
+        signInWithCustomToken,
+        onAuthStateChanged,
+      } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+      import {
+        getFirestore,
+        doc,
+        addDoc,
+        collection,
+        onSnapshot,
+        setLogLevel,
+      } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+      // --- MANDATORY: Firebase Configuration ---
+      // These variables are provided by the environment.
+      const firebaseConfig =
+        typeof __firebase_config !== "undefined"
+          ? JSON.parse(__firebase_config)
+          : {
+              apiKey: "YOUR_API_KEY",
+              authDomain: "YOUR_AUTH_DOMAIN",
+              projectId: "YOUR_PROJECT_ID",
+            };
+      const appId =
+        typeof __app_id !== "undefined" ? __app_id : "default-app-id";
+      const initialAuthToken =
+        typeof __initial_auth_token !== "undefined"
+          ? __initial_auth_token
+          : null;
+
+      // --- Initialize Firebase ---
+      let app, auth, db, userId;
+
+      try {
+        app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+        setLogLevel("Debug"); // Enable Firestore logging for demo
+        console.log("Firebase Initialized Successfully.");
+
+        // --- Authentication ---
+        onAuthStateChanged(auth, async (user) => {
+          if (user) {
+            console.log("User is authenticated:", user.uid);
+            userId = user.uid;
+            // Once authenticated, set up live listeners
+            setupLiveApplicationTracker(userId);
+          } else {
+            console.log("User not signed in. Authenticating...");
+            try {
+              if (initialAuthToken) {
+                await signInWithCustomToken(auth, initialAuthToken);
+                console.log("Signed in with custom token.");
+              } else {
+                await signInAnonymously(auth);
+                console.log("Signed in anonymously.");
+              }
+            } catch (error) {
+              console.error("Authentication Error:", error);
+            }
+          }
+        });
+      } catch (error) {
+        console.error("Firebase Initialization Failed:", error);
+      }
+
+      // --- Global Functions for Firebase ---
+      window.firebaseServices = {
+        submitRegistration: async (formData) => {
+          if (!db || !auth.currentUser) {
+            console.error("Firestore DB or User not ready.");
+            return {
+              success: false,
+              message: "Database connection not ready. Please try again.",
+            };
+          }
+
+          const currentUserId = auth.currentUser.uid;
+          // Store applications in a public-facing collection for this demo,
+          // so the admin panel can read them.
+          const collectionPath = `/artifacts/${appId}/public/data/applications`;
+
+          try {
+            const docRef = await addDoc(collection(db, collectionPath), {
+              ...formData,
+              submittedAt: new Date().toISOString(),
+              status: "Pending Review",
+            });
+            console.log("Document written with ID: ", docRef.id);
+            return {
+              success: true,
+              message: `Application submitted successfully! Ref ID: ${docRef.id.substring(
+                0,
+                6
+              )}...`,
+            };
+          } catch (e) {
+            console.error("Error adding document: ", e);
+            return {
+              success: false,
+              message: `Error submitting application: ${e.message}`,
+            };
+          }
+        },
+
+        setupLiveTracker: (callback) => {
+          if (!db) {
+            console.error("Firestore not ready for live tracker.");
+            return;
+          }
+          const collectionPath = `/artifacts/${appId}/public/data/applications`;
+          try {
+            const q = collection(db, collectionPath);
+            // onSnapshot listens for real-time updates
+            onSnapshot(q, (querySnapshot) => {
+              const applications = [];
+              querySnapshot.forEach((doc) => {
+                applications.push({ id: doc.id, ...doc.data() });
+              });
+              // Sort by submission time, newest first
+              applications.sort(
+                (a, b) => new Date(b.submittedAt) - new Date(a.submittedAt)
+              );
+              callback(applications); // Send data to the UI
+            });
+            console.log("Live application tracker is active.");
+          } catch (error) {
+            console.error("Error setting up live tracker:", error);
+          }
+        },
+      };
+
+      // Function to be called once auth is ready
+      function setupLiveApplicationTracker(uid) {
+        console.log("Setting up live tracker for user:", uid);
+        // This connects the Firestore backend to the UI element
+        window.firebaseServices.setupLiveTracker((applications) => {
+          const container = document.getElementById("live-app-tracker");
+          if (!container) return;
+
+          container.innerHTML = ""; // Clear previous list
+          if (applications.length === 0) {
+            container.innerHTML =
+              '<p class="text-gray-400">No applications submitted yet...</p>';
+            return;
+          }
+
+          applications.forEach((app) => {
+            const appElement = document.createElement("div");
+            appElement.className =
+              "p-3 bg-gray-700 rounded-lg flex justify-between items-center";
+            appElement.innerHTML = `
+                        <div>
+                            <h4 class="text-md font-semibold text-white">${
+                              app.username || "N/A"
+                            }</h4>
+                            <p class="text-sm text-blue-300">${
+                              app.department || "N/A"
+                            }</p>
+                            <p class="text-xs text-gray-400">ID: ${app.id.substring(
+                              0,
+                              6
+                            )}... | Status: <span class="font-bold text-yellow-300">${
+              app.status
+            }</span></p>
+                        </div>
+                        <p class="text-sm text-gray-400">${new Date(
+                          app.submittedAt
+                        ).toLocaleTimeString()}</p>
+                    `;
+            container.appendChild(appElement);
+          });
+        });
+      }
+    </script>
+
+    <!-- Custom Styles -->
+    <style>
+      body {
+        font-family: "Inter", sans-serif;
+        background-color: #0a0a1a; /* Dark space blue */
+        color: #e0e0e0;
+      }
+      /* Glowing effects for buttons and key elements */
+      .btn-glow {
+        box-shadow: 0 0 15px rgba(59, 130, 246, 0.5),
+          0 0 5px rgba(59, 130, 246, 0.3);
+        transition: all 0.3s ease;
+      }
+      .btn-glow:hover {
+        box-shadow: 0 0 25px rgba(59, 130, 246, 0.8),
+          0 0 10px rgba(59, 130, 246, 0.5);
+        transform: translateY(-2px);
+      }
+      /* Header glow */
+      .header-glow {
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+      }
+      /* Glassmorphism effect for modals and cards */
+      .glass-card {
+        background: rgba(20, 20, 40, 0.6); /* Semi-transparent dark blue */
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+      /* Custom scrollbar */
+      ::-webkit-scrollbar {
+        width: 8px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #0a0a1a;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #3b82f6;
+        border-radius: 4px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: #2563eb;
+      }
+      /* Hide all pages by default */
+      .page {
+        display: none;
+      }
+      /* Show the active page */
+      .page.active {
+        display: block;
+      }
+      /* Tab styles */
+      .tab-btn {
+        transition: all 0.3s ease;
+      }
+      .tab-btn.active {
+        border-color: #3b82f6;
+        color: #ffffff;
+        background-color: rgba(59, 130, 246, 0.2);
+      }
+      .tab-content {
+        display: none;
+      }
+      .tab-content.active {
+        display: block;
+      }
+      /* Custom styles for select dropdown */
+      select.form-input {
+        appearance: none;
+        background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2020%2020%22%20fill%3D%22%239ca3af%22%3E%3Cpath%20fill-rule%3D%22evenodd%22%20d%3D%22M10%2012.586l-4.293-4.293a1%201%200%200%200-1.414%201.414l5%205a1%201%200%200%200%201.414%200l5-5a1%201%200%200%200-1.414-1.414L10%2012.586z%22%20clip-rule%3D%22evenodd%22%20%2F%3E%3C%2Fsvg%3E");
+        background-repeat: no-repeat;
+        background-position: right 0.75rem center;
+        background-size: 1.25em;
+      }
+      /* Blinking live text */
+      .live-blink {
+        animation: blink 1.5s linear infinite;
+      }
+      @keyframes blink {
+        50% {
+          opacity: 0.3;
+        }
+      }
+      /* Spacing for legal text */
+      .legal-content p,
+      .legal-content ul {
+        margin-bottom: 1.5rem; /* 24px */
+      }
+      .legal-content h3 {
+        margin-top: 2rem; /* 32px */
+        margin-bottom: 1rem; /* 16px */
+      }
+    </style>
+  </head>
+  <body class="overflow-x-hidden">
+    <!-- Header / Navigation -->
+    <header
+      class="bg-gray-900/70 backdrop-blur-md sticky top-0 z-50 header-glow"
+    >
+      <nav class="container mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex items-center justify-between h-20">
+          <div class="flex-shrink-0">
+            <a
+              href="#"
+              class="text-2xl font-bold text-white"
+              onclick="showPage('home')"
+            >
+              <span class="text-blue-400">The ChitraHarsha</span> Antariksh
+            </a>
+          </div>
+          <div class="hidden md:block">
+            <div class="ml-10 flex items-baseline space-x-4">
+              <a
+                href="#"
+                class="nav-link text-gray-300 hover:text-white px-3 py-2 rounded-md text-sm font-medium"
+                onclick="showPage('home')"
+                >Home</a
+              >
+              <a
+                href="#"
+                class="nav-link text-gray-300 hover:text-white px-3 py-2 rounded-md text-sm font-medium"
+                onclick="showPage('services')"
+                >Services</a
+              >
+              <a
+                href="#"
+                class="nav-link text-gray-300 hover:text-white px-3 py-2 rounded-md text-sm font-medium"
+                onclick="showPage('mission-control')"
+                >Mission Control</a
+              >
+              <a
+                href="#"
+                class="nav-link text-gray-300 hover:text-white px-3 py-2 rounded-md text-sm font-medium"
+                onclick="showPage('rnd-hub')"
+                >R&D Hub</a
+              >
+              <a
+                href="#"
+                class="nav-link text-gray-300 hover:text-white px-3 py-2 rounded-md text-sm font-medium"
+                onclick="showPage('fintech')"
+                >Fintech Hub</a
+              >
+              <a
+                href="#"
+                class="nav-link text-gray-300 hover:text-white px-3 py-2 rounded-md text-sm font-medium"
+                onclick="showPage('careers')"
+                >Careers</a
+              >
+            </div>
+          </div>
+          <div class="hidden md:block">
+            <button
+              class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 px-4 rounded-lg btn-glow"
+              onclick="openLoginModal()"
+            >
+              Login / Apply
+            </button>
+          </div>
+          <div class="md:hidden flex items-center">
+            <!-- Mobile Menu Button (non-functional, for show) -->
+            <button
+              class="text-white inline-flex items-center justify-center p-2 rounded-md focus:outline-none"
+            >
+              <svg
+                class="w-6 h-6"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M4 6h16M4 12h16M4 18h16"
+                ></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <!-- Main Content Area -->
+    <main>
+      <!-- Home Page -->
+      <div id="home" class="page active">
+        <!-- Hero Section -->
+        <section
+          class="relative min-h-screen flex items-center justify-center text-center overflow-hidden px-4"
+        >
+          <!-- Background visual -->
+          <div class="absolute inset-0 z-0">
+            <img
+              src="https://placehold.co/1920x1080/0a0a1a/1e1e2e?text=+"
+              alt="Abstract background"
+              class="w-full h-full object-cover opacity-30"
+            />
+            <div
+              class="absolute inset-0 bg-gradient-to-b from-transparent to-black/50"
+            ></div>
+          </div>
+          <div class="relative z-10 max-w-4xl">
+            <h1
+              class="text-4xl sm:text-6xl lg:text-7xl font-extrabold text-white leading-tight mb-6"
+            >
+              Pioneering India's Future
+              <span class="block text-blue-400">In Space</span>
+            </h1>
+            <p class="text-lg sm:text-xl text-gray-300 max-w-2xl mx-auto mb-8">
+              Developing next-generation rockets, satellites, and telescopes.
+              Powered by AI, secured by Blockchain, and proudly
+              <span class="font-bold text-orange-400">Made in India</span>.
+            </p>
+            <div class="flex flex-col sm:flex-row gap-4 justify-center">
+              <a
+                href="#"
+                class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-8 rounded-lg text-lg btn-glow"
+                onclick="showPage('services')"
+              >
+                Explore Services
+              </a>
+              <a
+                href="#"
+                class="bg-gray-700 hover:bg-gray-600 text-white font-bold py-3 px-8 rounded-lg text-lg"
+                onclick="showPage('careers')"
+              >
+                Join Our Mission
+              </a>
+            </div>
+          </div>
+        </section>
+
+        <!-- UPDATED: About Us Section with Spacing -->
+        <section class="py-20 px-4">
+          <div class="container mx-auto">
+            <div class="max-w-4xl mx-auto text-center">
+              <h2 class="text-3xl font-bold text-white mb-6">
+                About The ChitraHarsha Antariksh
+              </h2>
+              <p class="text-lg text-gray-300 mb-6">
+                Founded on the principles of innovation and self-reliance
+                ("Aatmanirbhar Bharat"), The ChitraHarsha Antariksh is India's
+                premier private space-technology corporation. We are an
+                all-rounder industry leader, vertically integrating rocket
+                development, satellite manufacturing, and deep-space telescope
+                research.
+              </p>
+              <p class="text-lg text-gray-300">
+                Our operations are powered by a proprietary suite of AI, ML, and
+                NLP models, secured by quantum-resistant encryption and a
+                private blockchain. Our entire platform is run on a robust
+                backend infrastructure supported by Google Cloud and Indian
+                government-compliant cloud systems, making us future-ready for
+                any challenge.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Services Overview -->
+        <section class="py-20 bg-gray-900/50 px-4">
+          <div class="container mx-auto text-center">
+            <h2 class="text-3xl font-bold text-white mb-4">
+              Our Core Capabilities
+            </h2>
+            <p class="text-lg text-gray-400 mb-12 max-w-2xl mx-auto">
+              We provide end-to-end solutions for the modern space industry.
+            </p>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+              <!-- Card 1: Rockets -->
+              <div
+                class="glass-card p-8 rounded-2xl shadow-xl transform hover:scale-105 transition-transform duration-300"
+              >
+                <h3 class="text-2xl font-bold text-blue-300 mb-4">
+                  Rocket Development
+                </h3>
+                <p class="text-gray-300">
+                  Reusable launch vehicles, hypersonic engines, and payload
+                  delivery systems designed for efficiency and reliability.
+                </p>
+              </div>
+              <!-- Card 2: Satellites -->
+              <div
+                class="glass-card p-8 rounded-2xl shadow-xl transform hover:scale-105 transition-transform duration-300"
+              >
+                <h3 class="text-2xl font-bold text-purple-300 mb-4">
+                  Satellite Systems
+                </h3>
+                <p class="text-gray-300">
+                  Advanced AI-powered communication, Earth observation (EO), and
+                  navigation satellite constellations.
+                </p>
+              </div>
+              <!-- Card 3: Telescopes -->
+              <div
+                class="glass-card p-8 rounded-2xl shadow-xl transform hover:scale-105 transition-transform duration-300"
+              >
+                <h3 class="text-2xl font-bold text-cyan-300 mb-4">
+                  Telescope Manufacturing
+                </h3>
+                <p class="text-gray-300">
+                  Next-gen space and ground-based telescopes for deep-space
+                  exploration and astronomical research.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Compliance & "Made in India" Section -->
+        <section class="py-20 px-4">
+          <div class="container mx-auto">
+            <div class="max-w-4xl mx-auto text-center">
+              <h2 class="text-3xl font-bold text-white mb-6">
+                Committed to India's Vision
+              </h2>
+              <p class="text-lg text-gray-300 mb-8">
+                The ChitraHarsha Antariksh is a "Made in India" entity, fully
+                compliant with all Indian Government rules, regulations, acts,
+                and policies governing the space sector. We work in close
+                alignment with directives from
+                <span class="font-bold text-white">IN-SPACe</span> and
+                <span class="font-bold text-white">ISRO</span>, ensuring our
+                commercial operations strengthen India's sovereign space
+                capabilities.
+              </p>
+              <img
+                src="https://placehold.co/300x150/111122/FFFFFF?text=Made+in+India+Logo"
+                alt="Made in India"
+                class="mx-auto rounded-lg shadow-lg"
+              />
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Services Page -->
+      <div id="services" class="page min-h-screen p-8 pt-16">
+        <div class="container mx-auto">
+          <h1 class="text-4xl font-bold text-white text-center mb-12">
+            Our Services
+          </h1>
+          <!-- Rocket Development -->
+          <div
+            class="glass-card rounded-2xl p-8 mb-8 flex flex-col md:flex-row items-center gap-8"
+          >
+            <img
+              src="https://placehold.co/400x300/1e1e2e/3b82f6?text=Rocket+Systems"
+              class="w-full md:w-1/3 rounded-lg object-cover"
+              alt="Rocket"
+            />
+            <div class="flex-1">
+              <h2 class="text-3xl font-bold text-blue-300 mb-4">
+                Launch Vehicle Development
+              </h2>
+              <p class="text-gray-300 text-lg">
+                We are developing a fleet of modular launch vehicles, including
+                small-satellite launchers (SSLV) and heavy-lift rockets. Our
+                focus is on reusability and rapid launch cadence, powered by our
+                proprietary AI-driven propulsion systems.
+              </p>
+            </div>
+          </div>
+          <!-- Satellite Systems -->
+          <div
+            class="glass-card rounded-2xl p-8 mb-8 flex flex-col md:flex-row-reverse items-center gap-8"
+          >
+            <img
+              src="https://placehold.co/400x300/1e1e2e/a855f7?text=Satellite+Constellation"
+              class="w-full md:w-1/3 rounded-lg object-cover"
+              alt="Satellite"
+            />
+            <div class="flex-1">
+              <h2 class="text-3xl font-bold text-purple-300 mb-4">
+                Satellite Systems & Data
+              </h2>
+              <p class="text-gray-300 text-lg">
+                We design, manufacture, and operate high-throughput satellite
+                constellations. Our AI/ML models process petabytes of Earth
+                observation data on-orbit, providing real-time insights for
+                commercial and governmental clients.
+              </p>
+            </div>
+          </div>
+          <!-- Telescope Manufacturing -->
+          <div
+            class="glass-card rounded-2xl p-8 mb-8 flex flex-col md:flex-row items-center gap-8"
+          >
+            <img
+              src="https://placehold.co/400x300/1e1e2e/06b6d4?text=Deep+Space+Telescope"
+              class="w-full md:w-1/3 rounded-lg object-cover"
+              alt="Telescope"
+            />
+            <div class="flex-1">
+              <h2 class="text-3xl font-bold text-cyan-300 mb-4">
+                Deep Space Telescopes
+              </h2>
+              <p class="text-gray-300 text-lg">
+                Our R&D division is pushing the boundaries of optics and sensor
+                technology to build the next generation of space telescopes. We
+                leverage quantum computing simulations to design materials
+                capable of unprecedented astronomical discovery.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mission Control Page -->
+      <div id="mission-control" class="page min-h-screen p-8 pt-16">
+        <div class="container mx-auto text-center">
+          <h1 class="text-4xl font-bold text-white mb-6">
+            Mission Control Theatre
+          </h1>
+          <p class="text-lg text-gray-400 mb-12 max-w-2xl mx-auto">
+            Real-time telemetry and operational command. Access to this
+            high-security facility is restricted to authorized personnel via The
+            ChitraHarsha Corporate Portal.
+          </p>
+
+          <!-- Mock Dashboard -->
+          <div
+            class="glass-card rounded-2xl p-8 border-2 border-red-500 shadow-xl"
+          >
+            <div class="flex items-center justify-center text-red-300 mb-6">
+              <svg
+                class="w-8 h-8 mr-3"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+                ></path>
+              </svg>
+              <h2 class="text-2xl font-bold">SECURE CONNECTION REQUIRED</h2>
+            </div>
+            <p class="text-lg text-gray-300 mb-8">
+              Please log in through the secure portal to access live mission
+              data.
+            </p>
+            <button
+              class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-8 rounded-lg text-lg btn-glow"
+              onclick="openLoginModal()"
+            >
+              Authenticate Now
+            </button>
+
+            <!-- Faded mock data -->
+            <div
+              class="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6 opacity-30 blur-sm select-none"
+            >
+              <div class="bg-gray-800 p-4 rounded-lg">
+                <h3 class="text-lg font-semibold text-white mb-2">
+                  CHA-R1 Telemetry
+                </h3>
+                <p class="text-green-400 font-mono">STATUS: NOMINAL</p>
+                <p class="text-gray-400 font-mono">Altitude: 120.4 km</p>
+                <p class="text-gray-400 font-mono">Velocity: 7.8 km/s</p>
+              </div>
+              <div class="bg-gray-800 p-4 rounded-lg">
+                <h3 class="text-lg font-semibold text-white mb-2">
+                  SAT-EO-04 Orbit
+                </h3>
+                <p class="text-green-400 font-mono">STATUS: ON-STATION</p>
+                <p class="text-gray-400 font-mono">Inclination: 98.7°</p>
+                <p class="text-gray-400 font-mono">Next Pass: 04:30 UTC</p>
+              </div>
+              <div class="bg-gray-800 p-4 rounded-lg">
+                <h3 class="text-lg font-semibold text-white mb-2">
+                  Deep Space Comms
+                </h3>
+                <p class="text-yellow-400 font-mono">STATUS: LINKING...</p>
+                <p class="text-gray-400 font-mono">Target: DST-01</p>
+                <p class="text-gray-400 font-mono">Signal Lag: 4.2 min</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- R&D Hub Page -->
+      <div id="rnd-hub" class="page min-h-screen p-8 pt-16">
+        <div class="container mx-auto">
+          <h1 class="text-4xl font-bold text-white text-center mb-12">
+            AI, Security & R&D Hub
+          </h1>
+          <p class="text-lg text-gray-400 mb-12 max-w-2xl mx-auto text-center">
+            Driving innovation with proprietary AI/ML models, advanced NLP, and
+            next-generation security protocols.
+          </p>
+
+          <h2 class="text-3xl font-bold text-white text-center mb-8">
+            AI & NLP Models
+          </h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            <!-- AI Card 1 -->
+            <div class="glass-card p-8 rounded-2xl shadow-xl">
+              <h3 class="text-2xl font-bold text-blue-300 mb-4">
+                AI-Driven Propulsion
+              </h3>
+              <p class="text-gray-300">
+                Our machine learning models optimize fuel combustion and engine
+                performance in real-time, increasing payload capacity and
+                mission efficiency.
+              </p>
+            </div>
+            <!-- AI Card 2 -->
+            <div class="glass-card p-8 rounded-2xl shadow-xl">
+              <h3 class="text-2xl font-bold text-purple-300 mb-4">
+                NLP Mission Planning
+              </h3>
+              <p class="text-gray-300">
+                Using Natural Language Processing, our systems parse complex
+                mission parameters from multiple sources to autonomously
+                generate optimal flight plans and contingencies.
+              </p>
+            </div>
+            <!-- AI Card 3 -->
+            <div class="glass-card p-8 rounded-2xl shadow-xl">
+              <h3 class="text-2xl font-bold text-cyan-300 mb-4">
+                LLM Data Analysis
+              </h3>
+              <p class="text-gray-300">
+                Our custom-trained LLMs analyze trillions of data points from
+                deep space, identifying anomalies and summarizing astronomical
+                phenomena for our research teams.
+              </p>
+            </div>
+          </div>
+
+          <!-- UPDATED: Quantum-Level Security Section -->
+          <div class="mt-20">
+            <h2 class="text-3xl font-bold text-white text-center mb-12">
+              Quantum-Level Security & Compliance
+            </h2>
+            <p
+              class="text-lg text-gray-400 mb-12 max-w-2xl mx-auto text-center"
+            >
+              Our platform is secured by a multi-layered, AI-driven defense
+              system, ensuring compliance with all government acts and
+              guidelines.
+            </p>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              <div class="glass-card p-8 rounded-2xl shadow-xl">
+                <h3 class="text-2xl font-bold text-red-300 mb-4">
+                  Dark Web Monitoring
+                </h3>
+                <p class="text-gray-300">
+                  Our security AI proactively monitors the dark web 24/7 for
+                  compromised credentials or data related to our operations,
+                  neutralizing threats before they escalate.
+                </p>
+              </div>
+              <div class="glass-card p-8 rounded-2xl shadow-xl">
+                <h3 class="text-2xl font-bold text-green-300 mb-4">
+                  Blockchain Management
+                </h3>
+                <p class="text-gray-300">
+                  A "highly Blockchain management system" is used to secure all
+                  sensitive user data, financial transactions, and
+                  mission-critical logs, making them immutable and verifiable.
+                </p>
+              </div>
+              <div class="glass-card p-8 rounded-2xl shadow-xl">
+                <h3 class="text-2xl font-bold text-yellow-300 mb-4">
+                  Quantum Encryption
+                </h3>
+                <p class="text-gray-300">
+                  We are future-ready by implementing quantum-resistant
+                  encryption algorithms to protect our cloud database and
+                  backend systems from next-generation threats.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Fintech Hub Page -->
+      <div id="fintech" class="page min-h-screen p-8 pt-16">
+        <div class="container mx-auto">
+          <h1 class="text-4xl font-bold text-white text-center mb-12">
+            Fintech Hub & Global Markets
+          </h1>
+          <p class="text-lg text-gray-400 mb-12 max-w-2xl mx-auto text-center">
+            Powered by The ChitraHarsha VPK Pay. AI-driven, live-monitored
+            currency and asset conversion, secured by our private blockchain.
+          </p>
+
+          <!-- Currency Conversion Module -->
+          <div class="glass-card max-w-2xl mx-auto p-8 rounded-2xl shadow-xl">
+            <h2 class="text-2xl font-bold text-white mb-6 text-center">
+              Live Currency Conversion
+            </h2>
+
+            <div class="mb-4">
+              <label
+                for="amount-from"
+                class="block text-sm font-medium text-gray-300 mb-2"
+                >Amount to Convert</label
+              >
+              <input
+                type="number"
+                id="amount-from"
+                class="form-input w-full bg-gray-800 text-white px-4 py-3 rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500"
+                placeholder="e.g., 100000"
+              />
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-4 items-center mb-6">
+              <!-- From Currency -->
+              <div class="flex-1 w-full">
+                <label
+                  for="currency-from"
+                  class="block text-sm font-medium text-gray-300 mb-2"
+                  >From</label
+                >
+                <select
+                  id="currency-from"
+                  class="form-input w-full bg-gray-800 text-white px-4 py-3 rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500"
+                >
+                  <option value="INR">INR (Indian Rupee)</option>
+                  <option value="USD">USD (US Dollar)</option>
+                  <option value="EUR">EUR (Euro)</option>
+                </select>
+              </div>
+
+              <!-- Swap Icon -->
+              <div class="mt-6 sm:mt-0">
+                <svg
+                  class="w-8 h-8 text-blue-400"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="2"
+                    d="M8 7h12m0 0l-4-4m4 4l-4 4m4 6H4m0 0l4 4m-4-4l4-4"
+                  ></path>
+                </svg>
+              </div>
+
+              <!-- To Currency -->
+              <div class="flex-1 w-full">
+                <label
+                  for="currency-to"
+                  class="block text-sm font-medium text-gray-300 mb-2"
+                  >To</label
+                >
+                <select
+                  id="currency-to"
+                  class="form-input w-full bg-gray-800 text-white px-4 py-3 rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500"
+                >
+                  <option value="USD">USD (US Dollar)</option>
+                  <option value="INR">INR (Indian Rupee)</option>
+                  <option value="CHC">CHC (ChitraHarsha Crypto)</option>
+                </select>
+              </div>
+            </div>
+
+            <button
+              class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-6 rounded-lg btn-glow mb-6"
+              onclick="mockConvert()"
+            >
+              Convert
+            </button>
+
+            <!-- Result Display -->
+            <div class="text-center">
+              <p class="text-gray-400 text-lg">Converted Amount:</p>
+              <p
+                id="conversion-result"
+                class="text-3xl font-bold text-white mt-2"
+              >
+                - - -
+              </p>
+              <p id="live-rate" class="text-sm text-green-400 mt-2 live-blink">
+                <span class="live-blink">&#8226;</span> LIVE-TRACKING RATE
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Careers Page -->
+      <div id="careers" class="page min-h-screen p-8 pt-16">
+        <div class="container mx-auto">
+          <h1 class="text-4xl font-bold text-white text-center mb-6">
+            Join Our Mission
+          </h1>
+          <p class="text-lg text-gray-400 mb-12 max-w-2xl mx-auto text-center">
+            We are hiring the brightest minds in India to build the future of
+            space technology. Apply now to see your application processed in
+            real-time by our secure backend.
+          </p>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-12">
+            <!-- Current Openings -->
+            <div class="glass-card rounded-2xl p-8 text-left">
+              <h2 class="text-2xl font-bold text-white mb-6">
+                Current Openings
+              </h2>
+              <div class="space-y-4">
+                <!-- Job 1 -->
+                <div
+                  class="p-4 bg-gray-800 rounded-lg flex justify-between items-center"
+                >
+                  <div>
+                    <h3 class="text-xl font-semibold text-blue-300">
+                      Aerospace Engineer
+                    </h3>
+                    <p class="text-gray-400">Department: Propulsion R&D</p>
+                  </div>
+                  <button
+                    class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 px-4 rounded-lg btn-glow"
+                    onclick="openLoginModal('new-user')"
+                  >
+                    Apply Now
+                  </button>
+                </div>
+                <!-- Job 2 -->
+                <div
+                  class="p-4 bg-gray-800 rounded-lg flex justify-between items-center"
+                >
+                  <div>
+                    <h3 class="text-xl font-semibold text-purple-300">
+                      Data Scientist (AI/ML)
+                    </h3>
+                    <p class="text-gray-400">Department: Data Science</p>
+                  </div>
+                  <button
+                    class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 px-4 rounded-lg btn-glow"
+                    onclick="openLoginModal('new-user')"
+                  >
+                    Apply Now
+                  </button>
+                </div>
+                <!-- Job 3 -->
+                <div
+                  class="p-4 bg-gray-800 rounded-lg flex justify-between items-center"
+                >
+                  <div>
+                    <h3 class="text-xl font-semibold text-green-300">
+                      Finance Analyst
+                    </h3>
+                    <p class="text-gray-400">Department: Finance</p>
+                  </div>
+                  <button
+                    class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 px-4 rounded-lg btn-glow"
+                    onclick="openLoginModal('new-user')"
+                  >
+                    Apply Now
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Application Tracker -->
+            <div class="glass-card rounded-2xl p-8 text-left">
+              <h2 class="text-2xl font-bold text-white mb-6">
+                Live Application Tracker (Admin Demo)
+              </h2>
+              <p class="text-sm text-gray-400 mb-4">
+                This panel demonstrates our live backend connection. Submit an
+                application in the "Login / Apply" modal to see it appear here
+                instantly.
+              </p>
+              <div
+                id="live-app-tracker-container"
+                class="bg-gray-800/50 rounded-lg p-4 h-64 overflow-y-auto"
+              >
+                <div id="live-app-tracker" class="space-y-3">
+                  <p class="text-gray-400">
+                    Initializing live connection to Firestore...
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- UPDATED: FAQs Page with Spacing -->
+      <div id="faq" class="page min-h-screen p-8 pt-16">
+        <div class="container mx-auto max-w-4xl">
+          <h1 class="text-4xl font-bold text-white text-center mb-12">
+            Frequently Asked Questions (FAQs)
+          </h1>
+          <div class="space-y-6">
+            <div class="glass-card p-6 rounded-lg">
+              <h3 class="text-xl font-semibold text-blue-300 mb-4">
+                What is The ChitraHarsha Antariksh?
+              </h3>
+              <p class="text-gray-300">
+                The ChitraHarsha Antariksh is a "Made in India" private
+                space-technology company focused on developing and
+                commercializing rockets, satellites, and telescopes. We
+                vertically integrate all aspects of design, manufacturing, and
+                operation.
+              </p>
+              <p class="text-gray-300 mt-4">
+                We leverage advanced AI, ML, NLP, and Blockchain technologies to
+                create a secure, efficient, and future-ready commercial
+                enterprise.
+              </p>
+            </div>
+            <div class="glass-card p-6 rounded-lg">
+              <h3 class="text-xl font-semibold text-blue-300 mb-4">
+                How do you use AI and ML?
+              </h3>
+              <p class="text-gray-300">
+                Our AI/ML models are at the core of our operations. They are
+                used for a wide variety of tasks, including:
+              </p>
+              <ul
+                class="list-disc list-inside mt-4 ml-4 text-gray-300 space-y-2"
+              >
+                <li>
+                  Real-time propulsion optimization and trajectory correction.
+                </li>
+                <li>
+                  Autonomous satellite constellation management and data
+                  routing.
+                </li>
+                <li>NLP-based mission planning and system diagnostics.</li>
+                <li>
+                  Proactive security threat detection (Dark Web Monitoring,
+                  Malware analysis).
+                </li>
+                <li>
+                  Analyzing petabytes of astronomical and Earth-observation data
+                  with our custom LLMs.
+                </li>
+              </ul>
+            </div>
+            <div class="glass-card p-6 rounded-lg">
+              <h3 class="text-xl font-semibold text-blue-300 mb-4">
+                How is my data secured?
+              </h3>
+              <p class="text-gray-300">
+                We employ a multi-layered, "quantum-level high security"
+                strategy. This includes quantum-resistant encryption for all
+                data, a secure cloud infrastructure (Google Cloud &
+                NIC-compliant), and a "highly Blockchain management system" to
+                ensure data integrity.
+              </p>
+              <p class="text-gray-300 mt-4">
+                Our AI-driven systems provide 24/7 dark web monitoring and
+                phishing protection. We are fully compliant with all Indian
+                Government IT Acts and security guidelines.
+              </p>
+            </div>
+            <div class="glass-card p-6 rounded-lg">
+              <h3 class="text-xl font-semibold text-blue-300 mb-4">
+                How do I apply for a job?
+              </h3>
+              <p class="text-gray-300">
+                Please visit our "Careers" page and click "Apply Now." This
+                opens our secure new user registration portal, which is
+                connected directly to our Firestore cloud database.
+              </p>
+              <p class="text-gray-300 mt-4">
+                You can see a live, anonymized demo of your application being
+                processed in the "Live Application Tracker" on the Careers page,
+                demonstrating our real-time backend support.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- UPDATED: Privacy Policy Page with Spacing -->
+      <div id="privacy" class="page min-h-screen p-8 pt-16">
+        <div class="container mx-auto max-w-4xl">
+          <h1 class="text-4xl font-bold text-white text-center mb-12">
+            Privacy Policy
+          </h1>
+          <div class="glass-card p-8 rounded-lg text-gray-300 legal-content">
+            <p><strong>Last Updated: Nov 1, 2025</strong></p>
+            <p>
+              The ChitraHarsha Antariksh ("we," "us," "our") is committed to
+              protecting your privacy. This Privacy Policy details how we
+              collect, use, and secure your personal information in full
+              compliance with all Indian Government rules, regulations, and
+              acts.
+            </p>
+
+            <h3 class="text-xl font-semibold text-blue-300">
+              Data Collection & Use
+            </h3>
+            <p>
+              We collect information you provide directly during registration,
+              such as your name, email, contact details, selected department, ID
+              proof (Aadhaar/PAN), and bank details (for payroll purposes). We
+              also collect technical data like IP addresses and browser
+              information for security analytics.
+            </p>
+            <p>
+              Your data is stored on secure, encrypted cloud databases
+              (including Google Cloud and Government-compliant servers) and is
+              used exclusively for recruitment, employment, payroll, and to
+              secure our platform.
+            </p>
+
+            <h3 class="text-xl font-semibold text-blue-300">
+              Security, Encryption & Threat Detection
+            </h3>
+            <p>
+              We employ a state-of-the-art, multi-layered security architecture
+              to protect your data:
+            </p>
+            <ul class="list-disc list-inside ml-4 space-y-2">
+              <li>
+                <strong>Quantum-Level Encryption:</strong> All data, both at
+                rest and in transit, is protected by quantum-resistant
+                encryption algorithms to defend against future threats.
+              </li>
+              <li>
+                <strong>Highly Blockchain Management System:</strong> Sensitive
+                records, user credentials, and financial transactions are
+                immutably recorded on a private blockchain to prevent tampering
+                and ensure verifiable integrity.
+              </li>
+              <li>
+                <strong>AI-Driven Threat Monitoring:</strong> Our security AI
+                performs continuous 24/7 dark web monitoring for compromised
+                data and actively blocks malware and phishing attempts in
+                real-time.
+              </li>
+              <li>
+                <strong>Secure Backend:</strong> Our entire backend, including
+                our Google BigQuery (10 Trillion SQL support) and Firestore
+                databases, is protected by multi-factor authentication,
+                Passkeys, and strict access controls.
+              </li>
+            </ul>
+
+            <h3 class="text-xl font-semibold text-blue-300">
+              Your Rights & Government Compliance
+            </h3>
+            <p>
+              We operate in full accordance with all applicable Indian
+              Government rules, regulations, and guidelines, including the
+              <strong>Information Technology (IT) Act, 2000</strong>, and its
+              amendments, as well as the
+              <strong>Digital Personal Data Protection (DPDP) Act</strong>.
+            </p>
+            <p>
+              Our systems are designed to be compliant with global standards,
+              ensuring our commercial use is lawful, transparent, and respectful
+              of your data rights. You have the right to access, rectify, or
+              request the deletion of your personal data, subject to legal and
+              contractual obligations.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- UPDATED: Terms & Conditions Page with Spacing -->
+      <div id="terms" class="page min-h-screen p-8 pt-16">
+        <div class="container mx-auto max-w-4xl">
+          <h1 class="text-4xl font-bold text-white text-center mb-12">
+            Terms & Conditions
+          </h1>
+          <div class="glass-card p-8 rounded-lg text-gray-300 legal-content">
+            <p>
+              By accessing or using this website ("Platform"), you agree to be
+              bound by these Terms & Conditions and our Privacy Policy. This
+              Platform is intended for future-ready and commercial use.
+            </p>
+
+            <h3 class="text-xl font-semibold text-blue-300">
+              1. Use of Service & Account Security
+            </h3>
+            <p>
+              You agree to use this Platform only for lawful purposes, such as
+              seeking information, applying for jobs, or accessing authorized
+              internal systems. You are responsible for maintaining the
+              confidentiality of your account, password, and Passkey.
+            </p>
+            <p>
+              Any attempt to breach our AI-monitored, quantum-level security
+              systems, including our cloud database and backend, is strictly
+              prohibited and will be reported to the relevant authorities under
+              the Indian IT Act.
+            </p>
+
+            <h3 class="text-xl font-semibold text-blue-300">
+              2. Intellectual Property
+            </h3>
+            <p>
+              All content on this Platform, including "The ChitraHarsha" name,
+              logos, website design, and all proprietary technologies (including
+              our AI/ML models, NLP modules, and blockchain architecture) are
+              the exclusive property of ChitraHarshaVPK Ventures Pvt Ltd. They
+              are protected by Indian and international copyright and trademark
+              laws.
+            </p>
+
+            <h3 class="text-xl font-semibold text-blue-300">
+              3. Financial Transactions & Freemium Model
+            </h3>
+            <p>
+              Certain commercial data services may be subject to a freemium
+              model. All paid plans and financial transactions must be processed
+              through our official, secure payment gateways: "The ChitraHarsha
+              VPK Pay" (UPI) or our designated Cryptocurrency (CHC) wallet.
+            </p>
+            <p>
+              All transactions are monitored in real-time by our AI
+              fraud-detection models and immutably recorded on our secure
+              blockchain for your protection.
+            </p>
+
+            <h3 class="text-xl font-semibold text-blue-300">
+              4. Compliance with Law & Governance
+            </h3>
+            <p>
+              This Platform is operated from India and is governed by all
+              applicable Indian Government rules, regulations, acts, and
+              guidelines. You agree not to use this service for any purpose that
+              is unlawful or prohibited by these terms. Any disputes shall be
+              subject to the exclusive jurisdiction of the courts in India.
+            </p>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-gray-900 mt-20 pt-16 pb-8 px-4">
+      <div class="container mx-auto">
+        <!-- Get in Touch -->
+        <div
+          class="max-w-3xl mx-auto text-center mb-12 glass-card p-8 rounded-2xl"
+        >
+          <h2 class="text-3xl font-bold text-white mb-4">Get In Touch</h2>
+          <p class="text-gray-300 mb-6">
+            Have a question or a proposal? We'd love to hear from you. Reach out
+            to our team.
+          </p>
+          <form class="flex flex-col md:flex-row gap-4 justify-center">
+            <input
+              type="email"
+              placeholder="Enter your email"
+              class="w-full md:w-2/3 bg-gray-800 text-white px-4 py-3 rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500"
+            />
+            <button
+              type="submit"
+              class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-6 rounded-lg btn-glow"
+            >
+              Submit
+            </button>
+          </form>
+        </div>
+
+        <!-- Quick Links -->
+        <div
+          class="grid grid-cols-2 md:grid-cols-4 gap-8 text-center md:text-left"
+        >
+          <div>
+            <h3 class="font-bold text-white text-lg mb-4">
+              The ChitraHarsha Antariksh
+            </h3>
+            <p class="text-gray-400 text-sm">
+              Pioneering India's Future in Space.
+            </p>
+            <p class="text-gray-400 text-sm mt-2">
+              &copy; 2025 ChitraHarshaVPK Ventures Pvt Ltd.
+            </p>
+          </div>
+          <div>
+            <h3 classs="font-bold text-white text-lg mb-4">Company</h3>
+            <ul class="space-y-2">
+              <li>
+                <a
+                  href="#"
+                  class="text-gray-400 hover:text-white"
+                  onclick="showPage('home')"
+                  >About Us</a
+                >
+              </li>
+              <li>
+                <a
+                  href="#"
+                  class="text-gray-400 hover:text-white"
+                  onclick="showPage('careers')"
+                  >Careers</a
+                >
+              </li>
+              <li>
+                <a href="#" class="text-gray-400 hover:text-white">Blogs</a>
+              </li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="font-bold text-white text-lg mb-4">Legal & Support</h3>
+            <ul class="space-y-2">
+              <li>
+                <a
+                  href="#"
+                  class="text-gray-400 hover:text-white"
+                  onclick="showPage('faq')"
+                  >FAQs</a
+                >
+              </li>
+              <li>
+                <a
+                  href="#"
+                  class="text-gray-400 hover:text-white"
+                  onclick="showPage('privacy')"
+                  >Privacy Policy</a
+                >
+              </li>
+              <li>
+                <a
+                  href="#"
+                  class="text-gray-400 hover:text-white"
+                  onclick="showPage('terms')"
+                  >Terms & Conditions</a
+                >
+              </li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="font-bold text-white text-lg mb-4">Follow Us</h3>
+            <!-- Social media links (as requested in PDF) -->
+            <div class="flex gap-4 justify-center md:justify-start">
+              <a href="#" class="text-gray-400 hover:text-white">X / Twitter</a>
+              <a href="#" class="text-gray-400 hover:text-white">LinkedIn</a>
+              <a href="#" class="text-gray-400 hover:text-white">YouTube</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </footer>
+
+    <!-- AI Chat Widget (Gemini-like feature) -->
+    <div id="chat-widget" class="fixed bottom-6 right-6 z-50">
+      <button
+        id="chat-bubble"
+        class="bg-blue-600 text-white p-4 rounded-full shadow-lg btn-glow"
+        onclick="toggleChat()"
+      >
+        <svg
+          class="w-8 h-8"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12 12 0 0012 21c4.418 0 8.463-2.009 11.002-5.042A11.95 11.95 0 0017.618 7.984z"
+          ></path>
+        </svg>
+      </button>
+      <div
+        id="chat-window"
+        class="hidden absolute bottom-20 right-0 w-80 sm:w-96 h-auto max-h-[60vh] glass-card rounded-2xl shadow-2xl flex flex-col"
+      >
+        <div class="p-4 border-b border-gray-700">
+          <h3 class="font-bold text-white text-lg">CHA-AI Assistant</h3>
+          <p class="text-sm text-gray-400">Powered by ChitraHarsha NLP/LLM</p>
+        </div>
+        <div class="flex-1 p-4 space-y-4 overflow-y-auto">
+          <!-- Chat messages -->
+          <div class="p-3 bg-gray-700 rounded-lg text-white max-w-xs">
+            Welcome to The ChitraHarsha Antariksh! How can our AI assist you
+            today?
+          </div>
+          <div class="p-3 bg-blue-600 rounded-lg text-white max-w-xs ml-auto">
+            Tell me about your security.
+          </div>
+          <div class="p-3 bg-gray-700 rounded-lg text-white max-w-xs">
+            We employ a multi-layered strategy, including AI-driven dark web
+            monitoring, blockchain integrity, and full compliance with Indian IT
+            acts. See our R&D Hub for more.
+          </div>
+        </div>
+        <div class="p-4 border-t border-gray-700">
+          <input
+            type="text"
+            placeholder="Ask our AI..."
+            class="w-full bg-gray-800 text-white px-4 py-2 rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500"
+          />
+        </div>
+      </div>
+    </div>
+
+    <!-- Login/Registration Modal (Based on PDF) -->
+    <div
+      id="login-modal"
+      class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+    >
+      <div
+        class="glass-card w-full max-w-4xl max-h-[90vh] rounded-2xl shadow-2xl flex flex-col"
+      >
+        <!-- Modal Header -->
+        <div
+          class="flex items-center justify-between p-5 border-b border-gray-700"
+        >
+          <h2 class="text-xl font-bold text-white">
+            The ChitraHarsha Secure Portal
+          </h2>
+          <button
+            class="text-gray-400 hover:text-white"
+            onclick="closeLoginModal()"
+          >
+            <svg
+              class="w-6 h-6"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M6 18L18 6M6 6l12 12"
+              ></path>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Modal Body -->
+        <div class="flex-1 overflow-y-auto">
+          <!-- Tabs -->
+          <div class="border-b border-gray-700 flex">
+            <button
+              class="tab-btn flex-1 p-4 font-semibold text-gray-400 border-b-2 border-transparent"
+              onclick="showTab('new-user')"
+            >
+              New User Registration (Careers)
+            </button>
+            <button
+              class="tab-btn flex-1 p-4 font-semibold text-gray-400 border-b-2 border-transparent"
+              onclick="showTab('company-login')"
+            >
+              Company Login
+            </button>
+            <button
+              class="tab-btn flex-1 p-4 font-semibold text-gray-400 border-b-2 border-transparent"
+              onclick="showTab('guest-mode')"
+            >
+              Guest Mode
+            </button>
+          </div>
+
+          <!-- Tab Content: New User Registration (Firebase Enabled) -->
+          <div id="new-user" class="tab-content p-6">
+            <h3 class="font-bold text-lg text-white mb-4">
+              New User Registration (For Job Applicants)
+            </h3>
+            <p class="text-sm text-gray-400 mb-6">
+              This form connects directly to our secure Firestore cloud
+              database. All data is secured via Blockchain encryption and stored
+              on Indian-compliant cloud servers.
+            </p>
+            <form
+              id="new-user-form"
+              class="space-y-4 max-h-[60vh] overflow-y-auto pr-2"
+            >
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <input
+                  name="username"
+                  type="text"
+                  placeholder="Create Username (Email/Mobile)"
+                  class="form-input w-full bg-gray-800 text-white px-4 py-3 rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500"
+                />
+                <input
+                  name="password"
+                  type="password"
+                  placeholder="Create Password (min 8 characters)"
+                  class="form-input w-full bg-gray-800 text-white px-4 py-3 rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <!-- Department Selection -->
+              <div>
+                <label
+                  for="department"
+                  class="block text-sm font-medium text-gray-300 mb-2"
+                  >Select Department you are applying for:</label
+                >
+                <select
+                  name="department"
+                  id="department"
+                  class="form-input w-full bg-gray-800 text-white px-4 py-3 rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500"
+                >
+                  <option value="" disabled selected>
+                    Choose a department...
+                  </option>
+                  <option value="HR">HR (Human Resources)</option>
+                  <option value="Finance">Finance</option>
+                  <option value="CEO Office">CEO Office</option>
+                  <option value="Brainstorming">Brainstorming</option>
+                  <option value="Data Analyst">Data Analyst</option>
+                  <option value="Data Scientist">Data Scientist</option>
+                  <option value="Research & Development">
+                    Research & Development
+                  </option>
+                  <option value="Aerospace Engineering">
+                    Aerospace Engineering
+                  </option>
+                  <option value="CCTV Monitoring">CCTV Monitoring</option>
+                  <option value="Interior Design">Interior Design</option>
+                  <option value="Transportation">Transportation</option>
+                  <option value="Emergency Conditions">
+                    Emergency Conditions
+                  </option>
+                  <option value="Cleaning Staff">Cleaning Staff</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+
+              <input
+                name="address"
+                type="text"
+                placeholder="Address / Street"
+                class="form-input w-full bg-gray-800 text-white px-4 py-3 rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500"
+              />
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <input
+                  name="city"
+                  type="text"
+                  placeholder="City"
+                  class="form-input w-full bg-gray-800 text-white px-4 py-3 rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500"
+                />
+                <input
+                  name="state"
+                  type="text"
+                  placeholder="State"
+                  class="form-input w-full bg-gray-800 text-white px-4 py-3 rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500"
+                />
+                <input
+                  name="pincode"
+                  type="text"
+                  placeholder="Pincode"
+                  class="form-input w-full bg-gray-800 text-white px-4 py-3 rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500"
+                />
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <input
+                  name="mobile"
+                  type="text"
+                  placeholder="Mobile Number (for OTP)"
+                  class="form-input w-full bg-gray-800 text-white px-4 py-3 rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500"
+                />
+                <input
+                  name="email"
+                  type="email"
+                  placeholder="Enter Email ID (for Verification)"
+                  class="form-input w-full bg-gray-800 text-white px-4 py-3 rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500"
+                />
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <input
+                  name="id_proof"
+                  type="text"
+                  placeholder="ID Proof (Aadhaar / PAN Number)"
+                  class="form-input w-full bg-gray-800 text-white px-4 py-3 rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500"
+                />
+                <input
+                  name="bank_account"
+                  type="text"
+                  placeholder="Bank Account Number (for Payroll)"
+                  class="form-input w-full bg-gray-800 text-white px-4 py-3 rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500"
+                />
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <input
+                  name="bank_name"
+                  type="text"
+                  placeholder="Bank Name"
+                  class="form-input w-full bg-gray-800 text-white px-4 py-3 rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500"
+                />
+                <input
+                  name="ifsc_code"
+                  type="text"
+                  placeholder="IFSC Code"
+                  class="form-input w-full bg-gray-800 text-white px-4 py-3 rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500"
+                />
+              </div>
+              <div class="pt-4">
+                <button
+                  type="submit"
+                  class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-6 rounded-lg btn-glow"
+                >
+                  Register & Submit to Firestore
+                </button>
+                <p
+                  id="register-message"
+                  class="text-green-400 text-center mt-4"
+                ></p>
+              </div>
+            </form>
+          </div>
+
+          <!-- Tab Content: Company Login -->
+          <div id="company-login" class="tab-content p-6">
+            <h3 class="font-bold text-lg text-white mb-4">
+              Company Employee Login
+            </h3>
+            <form id="company-login-form" class="space-y-4">
+              <input
+                type="text"
+                placeholder="Username (Email/Mobile)"
+                class="form-input w-full bg-gray-800 text-white px-4 py-3 rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500"
+              />
+              <input
+                type="password"
+                placeholder="Password"
+                class="form-input w-full bg-gray-800 text-white px-4 py-3 rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500"
+              />
+              <input
+                type="text"
+                placeholder="Passkey / Virtual ID Name"
+                class="form-input w-full bg-gray-800 text-white px-4 py-3 rounded-lg border border-gray-700 focus:outline-none focus:border-blue-500"
+              />
+              <div class="pt-4">
+                <button
+                  type="submit"
+                  class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-6 rounded-lg btn-glow"
+                >
+                  Secure Login
+                </button>
+                <p
+                  id="login-message"
+                  class="text-green-400 text-center mt-4"
+                ></p>
+              </div>
+            </form>
+          </div>
+
+          <!-- Tab Content: Guest Mode -->
+          <div id="guest-mode" class="tab-content p-6 text-center">
+            <h3 class="font-bold text-lg text-white mb-4">
+              Continue as a Guest
+            </h3>
+            <p class="text-gray-300 mb-6">
+              You can browse public information as a guest. Access to Mission
+              Control, R&D Hub, and internal features will be limited. Paid
+              services require user login.
+            </p>
+            <button
+              class="bg-gray-700 hover:bg-gray-600 text-white font-bold py-3 px-6 rounded-lg"
+              onclick="closeLoginModal()"
+            >
+              Continue as Guest
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- JavaScript -->
+    <script>
+      // Store the currently active page and tab
+      let currentPage = "home";
+      let currentTab = "new-user";
+
+      // --- Page Navigation ---
+      function showPage(pageId) {
+        // Hide the current page
+        const currentPageEl = document.getElementById(currentPage);
+        if (currentPageEl) {
+          currentPageEl.classList.remove("active");
+        } else {
+          console.error("Current page not found:", currentPage);
+        }
+
+        // Show the new page
+        const newPage = document.getElementById(pageId);
+        if (newPage) {
+          newPage.classList.add("active");
+          currentPage = pageId;
+        } else {
+          console.error("Page not found:", pageId);
+          // Fallback to home
+          document.getElementById("home").classList.add("active");
+          currentPage = "home";
+        }
+        // Scroll to top
+        window.scrollTo(0, 0);
+      }
+
+      // --- Login Modal ---
+      const loginModal = document.getElementById("login-modal");
+
+      function openLoginModal(defaultTab = "new-user") {
+        loginModal.classList.remove("hidden");
+        loginModal.classList.add("flex");
+        showTab(defaultTab);
+      }
+
+      function closeLoginModal() {
+        loginModal.classList.add("hidden");
+        loginModal.classList.remove("flex");
+      }
+
+      // --- Modal Tab Switching ---
+      function showTab(tabId) {
+        // Hide current tab content
+        const currentTabEl = document.getElementById(currentTab);
+        if (currentTabEl) currentTabEl.classList.remove("active");
+
+        // Deactivate current tab button
+        const currentBtn = document.querySelector(
+          `.tab-btn[onclick="showTab('${currentTab}')"]`
+        );
+        if (currentBtn) currentBtn.classList.remove("active");
+
+        // Show new tab content
+        const newTabContent = document.getElementById(tabId);
+        if (newTabContent) newTabContent.classList.add("active");
+
+        // Activate new tab button
+        const newBtn = document.querySelector(
+          `.tab-btn[onclick="showTab('${tabId}')"]`
+        );
+        if (newBtn) newBtn.classList.add("active");
+
+        currentTab = tabId;
+      }
+
+      // --- AI Chat Widget ---
+      const chatWindow = document.getElementById("chat-window");
+      function toggleChat() {
+        chatWindow.classList.toggle("hidden");
+      }
+
+      // --- Mock Currency Conversion ---
+      function mockConvert() {
+        const amount = parseFloat(document.getElementById("amount-from").value);
+        const from = document.getElementById("currency-from").value;
+        const to = document.getElementById("currency-to").value;
+        const resultEl = document.getElementById("conversion-result");
+        const rateEl = document.getElementById("live-rate");
+
+        if (isNaN(amount) || amount <= 0) {
+          resultEl.textContent = "Invalid Amount";
+          rateEl.textContent = "Please enter a valid amount";
+          rateEl.classList.remove("text-green-400");
+          rateEl.classList.add("text-red-400");
+          return;
+        }
+
+        let result = 0;
+        let rateText = "";
+
+        // Mock conversion rates
+        if (from === "INR" && to === "USD") {
+          result = amount / 83.5;
+          rateText = "Live Rate: 1 USD = 83.50 INR";
+        } else if (from === "INR" && to === "CHC") {
+          result = amount / 150; // Mock CHC price
+          rateText = "Live Rate: 1 CHC = 150.00 INR";
+        } else if (from === "USD" && to === "INR") {
+          result = amount * 83.5;
+          rateText = "Live Rate: 1 USD = 83.50 INR";
+        } else if (from === "USD" && to === "CHC") {
+          result = amount * 0.55; // Mock CHC price
+          rateText = "Live Rate: 1 CHC = 1.81 USD";
+        } else if (from === to) {
+          result = amount;
+          rateText = "Rate: 1:1";
+        } else {
+          result = "N/A"; // Placeholder for other combinations
+          rateText = "Conversion not supported in this demo";
+        }
+
+        if (typeof result === "number") {
+          resultEl.textContent = `${result.toLocaleString(undefined, {
+            maximumFractionDigits: 4,
+          })} ${to}`;
+        } else {
+          resultEl.textContent = result;
+        }
+
+        rateEl.innerHTML = `<span class="live-blink">&#8226;</span> ${rateText}`;
+        rateEl.classList.remove("text-red-400");
+        rateEl.classList.add("text-green-400");
+      }
+
+      // --- Form Handling ---
+
+      // Company Login (Mock)
+      const companyLoginForm = document.getElementById("company-login-form");
+      if (companyLoginForm) {
+        companyLoginForm.addEventListener("submit", function (e) {
+          e.preventDefault(); // Stop form from submitting
+          const msg = document.getElementById("login-message");
+          if (msg) {
+            msg.textContent =
+              "Simulating Secure Login... (Querying Secure Firestore Backend...)";
+            setTimeout(() => {
+              msg.textContent = "";
+            }, 4000);
+          }
+        });
+      }
+
+      // New User Registration (Firebase Enabled)
+      const newUserForm = document.getElementById("new-user-form");
+      if (newUserForm) {
+        newUserForm.addEventListener("submit", async function (e) {
+          e.preventDefault(); // Stop form from submitting
+          const msg = document.getElementById("register-message");
+          const formData = new FormData(e.target);
+          const data = Object.fromEntries(formData.entries());
+
+          if (!data.department) {
+            msg.textContent = "Please select a department to apply for.";
+            msg.classList.add("text-red-400");
+            msg.classList.remove("text-green-400");
+            setTimeout(() => {
+              msg.textContent = "";
+              msg.classList.remove("text-red-400");
+              msg.classList.add("text-green-400");
+            }, 3000);
+            return;
+          }
+
+          msg.textContent =
+            "Connecting to secure backend... Submitting to Firestore...";
+
+          // Call the global Firebase function
+          const result = await window.firebaseServices.submitRegistration(data);
+
+          if (result.success) {
+            msg.textContent = result.message;
+            msg.classList.remove("text-red-400");
+            msg.classList.add("text-green-400");
+            e.target.reset(); // Clear the form
+          } else {
+            msg.textContent = result.message;
+            msg.classList.remove("text-green-400");
+            msg.classList.add("text-red-400");
+          }
+
+          setTimeout(() => {
+            msg.textContent = "";
+          }, 5000);
+        });
+      }
+
+      // --- Initial Setup ---
+      // On page load, show the 'home' page and set the default tab
+      document.addEventListener("DOMContentLoaded", () => {
+        showPage("home");
+        showTab("new-user");
+      });
+    </script>
+  </body>
+</html>
